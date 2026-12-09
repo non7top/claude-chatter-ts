@@ -98,18 +98,9 @@ chatter purge                    # scan and purge dead session files
 chatter standalone [--name N]    # run the daemon listener (alias: daemon)
 ```
 
-## Build & test
+## Tests
 
-Everything runs in a throwaway container (Docker and make required); set `NODE_VERSION` (default 22) to test another Node major.
-
-```
-make build      # container image with the dev dependencies
-make lint       # tsc --noEmit
-make test       # tsc, then node --test over dist/tests
-make package    # npm pack into pack/, then check the tarball contents and install it
-```
-
-Without Docker: `npm ci && npm test`.
+`make test` runs the suite in a container. Build, CI and release details for contributors are in [AGENTS.md](AGENTS.md).
 
 The test suite covers descriptor registration/discovery, PID-reuse guarding, end-to-end UDS message
 delivery with auth tokens, and SQLite persistence/write-through. The upstream Python package ships a
@@ -144,20 +135,6 @@ All are marked inline with `DEVIATION:` comments; the wire protocol itself is un
    5 MiB × 3) behavior with the same line format.
 9. **Small stdlib gaps filled:** a minimal `glob()` (single-directory `*` patterns), an RFC 4122
    `uuid5()` for the storage v1→v2 migration, and `secrets.compare_digest` via `crypto.timingSafeEqual`.
-
-## Releasing
-
-Commits follow Conventional Commits; release-please opens a release PR from them, and merging it tags the release. `release.yml` then builds the tarball, attests and signs it, attaches it to the GitHub release, and publishes to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers) (no token).
-
-One-time setup on npm, in this order:
-
-1. Add a GitHub Actions trusted publisher for the package, on npmjs.com (package settings) or with the CLI. Allow `publish`. Use user `non7top`, repository `claude-chatter-ts`, workflow `release.yml`, environment `npm`:
-   ```
-   npm trust github claude-chatter --file release.yml --repo non7top/claude-chatter-ts --env npm --allow-publish
-   ```
-   `npm trust list claude-chatter` shows the result. Before the first publish the registry lists only a `0.0.0-stage` placeholder.
-2. Merge the next release PR within 2 days; an unused configuration expires and has to be recreated.
-3. Optionally set the package to require 2FA and disallow tokens.
 
 ## Provenance
 
