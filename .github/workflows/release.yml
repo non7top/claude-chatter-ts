@@ -139,4 +139,5 @@ jobs:
       - name: Publish to npm
         env:
           TAG: ${{ needs.check-release-tag.outputs.tag }}
-        run: npm publish "pack/claude-chatter-${TAG#v}.tgz" --access public --provenance
+        # The leading ./ is required: npm reads a bare pack/x.tgz as a GitHub owner/repo.
+        run: npm publish "./pack/claude-chatter-${TAG#v}.tgz" --access public --provenance

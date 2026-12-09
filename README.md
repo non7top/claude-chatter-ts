@@ -151,7 +151,7 @@ Commits follow Conventional Commits; release-please opens a release PR from them
 
 One-time setup, in this order:
 
-1. Publish the current version by hand (`make package`, then `npm publish pack/claude-chatter-0.5.0.tgz` from a logged-in shell; 0.5.0 is also the version in `.release-please-manifest.json`). A trusted publisher cannot be added before the package exists.
+1. Publish the current version by hand (`make package`, then `npm publish ./pack/claude-chatter-0.5.0.tgz --access public` from a logged-in shell, with the `./`; 0.5.0 is also the version in `.release-please-manifest.json`). A trusted publisher cannot be added before the package exists.
 2. On npmjs.com, package settings, add a GitHub Actions trusted publisher: user `non7top`, repository `claude-chatter-ts`, workflow `release.yml`, environment `npm`.
 3. Merge the next release PR within 2 days; an unused configuration expires and has to be recreated.
 4. Optionally set the package to require 2FA and disallow tokens.
