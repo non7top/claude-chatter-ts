@@ -149,12 +149,15 @@ All are marked inline with `DEVIATION:` comments; the wire protocol itself is un
 
 Commits follow Conventional Commits; release-please opens a release PR from them, and merging it tags the release. `release.yml` then builds the tarball, attests and signs it, attaches it to the GitHub release, and publishes to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers) (no token).
 
-One-time setup, in this order:
+One-time setup on npm, in this order:
 
-1. Publish the current version by hand (`make package`, then `npm publish ./pack/claude-chatter-0.5.0.tgz --access public` from a logged-in shell, with the `./`; 0.5.0 is also the version in `.release-please-manifest.json`). A trusted publisher cannot be added before the package exists.
-2. On npmjs.com, package settings, add a GitHub Actions trusted publisher: user `non7top`, repository `claude-chatter-ts`, workflow `release.yml`, environment `npm`.
-3. Merge the next release PR within 2 days; an unused configuration expires and has to be recreated.
-4. Optionally set the package to require 2FA and disallow tokens.
+1. Add a GitHub Actions trusted publisher for the package, on npmjs.com (package settings) or with the CLI. Allow `publish`. Use user `non7top`, repository `claude-chatter-ts`, workflow `release.yml`, environment `npm`:
+   ```
+   npm trust github claude-chatter --file release.yml --repo non7top/claude-chatter-ts --env npm --allow-publish
+   ```
+   `npm trust list claude-chatter` shows the result. Before the first publish the registry lists only a `0.0.0-stage` placeholder.
+2. Merge the next release PR within 2 days; an unused configuration expires and has to be recreated.
+3. Optionally set the package to require 2FA and disallow tokens.
 
 ## Provenance
 
