@@ -1,0 +1,39 @@
+name: pre-commit
+
+# Runs the same .pre-commit-config.yaml the local hooks use, so a contributor
+# without the hooks installed gets the same answer, just later.
+on:
+  pull_request:
+    # `edited` because the pull request title is checked below.
+    types: [opened, synchronize, reopened, edited]
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+
+      - uses: pre-commit/action@v3.0.1
+
+      # The commit-msg hook never fires in `run --all-files`. With "Create a
+      # merge commit" the PR title becomes the merge commit body that
+      # release-please parses, so it is the string worth failing a check over.
+      - name: Check the pull request title is a conventional commit
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$PR_TITLE" > "$RUNNER_TEMP/pr-title.txt"
+          pre-commit run conventional-pre-commit \
+            --hook-stage commit-msg \
+            --commit-msg-filename "$RUNNER_TEMP/pr-title.txt"

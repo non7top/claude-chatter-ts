@@ -1,0 +1,38 @@
+name: build
+
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    env:
+      NODE_VERSION: ${{ matrix.node }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build container image
+        run: make build
+
+      - name: Type check
+        run: make lint
+
+      - name: Run test suite
+        run: make test
+
+      - name: Pack and check the npm tarball
+        run: make package

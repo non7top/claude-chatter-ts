@@ -1,0 +1,30 @@
+# Install both hook types, since the conventional-commit check runs at the
+# commit-msg stage rather than pre-commit:
+#
+#     pre-commit install
+#
+# .github/workflows/pre-commit.yml runs this same config in CI.
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-yaml
+      - id: check-json
+      - id: check-added-large-files
+      - id: check-merge-conflict
+
+  # release-please derives the version bump and the changelog from commit
+  # subjects, so a malformed one silently drops out of the release. `deps` is
+  # the prefix Dependabot uses here.
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.4.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args: [feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert, deps]

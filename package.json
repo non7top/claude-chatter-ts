@@ -6,22 +6,48 @@
   "type": "commonjs",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "claude-chatter": "bin/cli.js",
     "chatter": "bin/cli.js"
   },
+  "files": [
+    "dist/src",
+    "bin"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/non7top/claude-chatter-ts.git"
+  },
+  "bugs": {
+    "url": "https://github.com/non7top/claude-chatter-ts/issues"
+  },
+  "homepage": "https://github.com/non7top/claude-chatter-ts#readme",
   "scripts": {
     "build": "tsc",
+    "types:check": "tsc --noEmit",
+    "prepack": "tsc",
     "test": "npm run build && node --test \"dist/tests/*.test.js\""
   },
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.13"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "keywords": [
     "claude-code",
+    "claude",
     "ipc",
     "unix-domain-sockets",
-    "peer-messaging"
+    "peer-messaging",
+    "cli"
   ],
   "devDependencies": {
     "@types/node": "^24.0.0",
