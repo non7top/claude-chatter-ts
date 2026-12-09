@@ -33,6 +33,16 @@ function sleepSync(ms: number): void {
   Atomics.wait(arr, 0, 0, ms);
 }
 
+/** os.access(p, W_OK): fs.accessSync throws instead of returning false. */
+function is_writable(p: string): boolean {
+  try {
+    fs.accessSync(p, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** os.path.realpath that never throws (Python's realpath is lenient). */
 function realpath_safe(p: string): string {
   try {
@@ -415,7 +425,7 @@ export class ClaudeClient {
     try {
       const uid = process.getuid!(); // DEVIATION: os.getuid() is POSIX-only; Windows throws and falls through.
       const cc_socks_dir = `/run/user/${uid}/cc-socks`;
-      if (fs.existsSync(cc_socks_dir) && fs.accessSync(cc_socks_dir, fs.constants.W_OK) === undefined) {
+      if (is_writable(cc_socks_dir)) {
         return path.join(cc_socks_dir, `bridge-${sname}.sock`);
       }
 
