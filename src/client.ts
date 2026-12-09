@@ -21,7 +21,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as net from "node:net";
 import * as crypto from "node:crypto";
-import { ClaudeWire, glob, open_unix_connection, with_timeout } from "./wire";
+import { ClaudeWire, end_and_wait_closed, glob, open_unix_connection, with_timeout } from "./wire";
 import { MessageStore, ResponseStore, type MessageEntry } from "./storage";
 import { AmbiguousSessionError, SessionNameInUseError, StorageError, type PeerRecord } from "./exceptions";
 import { logger } from "./logging";
@@ -649,9 +649,9 @@ export class ClaudeClient {
         }
         writer.write(JSON.stringify(frame) + "\n");
       } finally {
-        writer.end();
-        await new Promise<void>((resolve) => writer.once("close", () => resolve()));
+        await end_and_wait_closed(writer);
       }
+      if (writer.errored) throw writer.errored;
       const notice = await with_timeout(waiter, timeout ?? null);
       return { success: true, target: peer!.name, msg_id, notice };
     } catch (e: any) {
@@ -765,9 +765,9 @@ export class ClaudeClient {
           }
           writer.write(JSON.stringify(notice) + "\n");
         } finally {
-          writer.end();
-          await new Promise<void>((resolve) => writer.once("close", () => resolve()));
+          await end_and_wait_closed(writer);
         }
+        if (writer.errored) throw writer.errored;
         notified += 1;
       } catch (e: any) {
         logger.error(`Failed to send an idle notice to ${sub.reply}: ${e}`);
@@ -837,8 +837,8 @@ export class ClaudeClient {
         /* asyncio.TimeoutError and friends are swallowed in Python too */
       }
 
-      writer.end();
-      await new Promise<void>((resolve) => writer.once("close", () => resolve()));
+      await end_and_wait_closed(writer);
+      if (writer.errored) throw writer.errored;
 
       const entry: MessageEntry = {
         direction: "outbound",

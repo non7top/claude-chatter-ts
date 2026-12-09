@@ -59,10 +59,21 @@ export function open_unix_connection(socketPath: string): Promise<net.Socket> {
     };
     const onConnect = () => {
       sock.removeListener("error", onError);
+      // Without a listener a later EPIPE/ECONNRESET is an uncaught 'error' event; callers read sock.errored.
+      sock.on("error", () => undefined);
       resolve(sock);
     };
     sock.once("error", onError);
     sock.once("connect", onConnect);
+  });
+}
+
+/** Half-closes sock and resolves once it is closed; resolves at once if the peer already closed it. */
+export function end_and_wait_closed(sock: net.Socket): Promise<void> {
+  if (sock.destroyed) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    sock.once("close", () => resolve());
+    sock.end();
   });
 }
 
@@ -438,8 +449,8 @@ export class ClaudeWire {
       // for a first data event mirrors the readline attempt.
       await first_data_or_timeout(writer, 1.0).catch(() => undefined);
     } finally {
-      writer.end();
-      await new Promise<void>((resolve) => writer.once("close", () => resolve()));
+      await end_and_wait_closed(writer);
     }
+    if (writer.errored) throw writer.errored;
   }
 }
