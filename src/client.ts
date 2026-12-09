@@ -932,7 +932,8 @@ export class ClaudeClient {
       }
 
       await new Promise<void>((resolve) => {
-        let buf = "";
+        // Raw bytes: decoding per chunk would corrupt multibyte characters split across chunks.
+        let buf: Buffer = Buffer.alloc(0);
         let finished = false;
         const finish = () => {
           if (finished) return;
@@ -1063,8 +1064,8 @@ export class ClaudeClient {
         };
 
         const onData = (chunk: Buffer) => {
-          buf += chunk.toString("utf-8");
-          if (Buffer.byteLength(buf, "utf-8") > ClaudeClient.MAX_FRAME_BYTES) {
+          buf = Buffer.concat([buf, chunk]);
+          if (buf.length > ClaudeClient.MAX_FRAME_BYTES) {
             // Mirrors asyncio StreamReader limit -> ValueError on readline.
             logger.error(`Inbound frame exceeds ${ClaudeClient.MAX_FRAME_BYTES} bytes; closing connection`);
             socket.destroy();
@@ -1072,9 +1073,9 @@ export class ClaudeClient {
             return;
           }
           let idx;
-          while ((idx = buf.indexOf("\n")) !== -1) {
-            const line = buf.slice(0, idx);
-            buf = buf.slice(idx + 1);
+          while ((idx = buf.indexOf(0x0a)) !== -1) {
+            const line = buf.subarray(0, idx).toString("utf-8");
+            buf = buf.subarray(idx + 1);
             if (!process_line(line)) {
               socket.end();
               finish();

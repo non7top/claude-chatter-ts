@@ -159,6 +159,42 @@ for (const [label, on_connection] of [
   });
 }
 
+test("a large multibyte message arrives intact across socket chunks", async (t) => {
+  const tmp_home = fresh_home(t);
+  const receiver_socket = path.join(tmp_home, "receiver.sock");
+  let received: string | null = null;
+  const receiver = new ClaudeClient({
+    session_name: "receiver",
+    bridge_socket_path: receiver_socket,
+    enable_storage: false,
+    on_inbound_message: (event) => {
+      received = event.content;
+    },
+  });
+  receiver.register_session_descriptor("receiver", "bg");
+  const listener = receiver.start_bridge_listener();
+  t.after(async () => {
+    await receiver.stop_bridge_listener();
+    await listener;
+  });
+  const deadline = Date.now() + 5000;
+  while (!fs.existsSync(receiver_socket) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+
+  const sender = new ClaudeClient({
+    session_name: "sender",
+    bridge_socket_path: path.join(tmp_home, "sender.sock"),
+    enable_storage: false,
+    as_bridge: false,
+  });
+  const text = "Привет ".repeat(200000);
+  const res = await sender.send_message("receiver", text);
+  assert.equal(res.success, true);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(received === text, true);
+});
+
 test("MessageStore persists and reloads messages across restarts", async (t) => {
   const tmp_home = fresh_home(t);
   const db_path = path.join(tmp_home, "store-test.db");
