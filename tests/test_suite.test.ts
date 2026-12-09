@@ -1,0 +1,171 @@
+/**
+ * Smoke tests for the TypeScript port of claude-chatter 0.5.0.
+ *
+ * The Python package ships tests/test_suite.py (2842 lines); this file covers
+ * the core protocol paths end-to-end so the port can be verified: descriptor
+ * registration, session discovery, UDS message delivery with auth tokens, and
+ * SQLite mailbox persistence. Run with: npm test
+ */
+import { test, after } from "node:test";
+import type { TestContext } from "node:test";
+import * as assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { ClaudeClient, ClaudeWire, MessageStore, ResponseStore } from "../src/index";
+
+const real_home = process.env.HOME!;
+const cleanups: Array<() => void> = [];
+
+/**
+ * Each test gets its own fake HOME (os.homedir() honours $HOME on POSIX), so
+ * every client sees an isolated ~/.claude tree - like separate machines'
+ * session stores would be. Mirrors how the Python suite isolates state.
+ */
+function fresh_home(t: TestContext): string {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "chatter-test-"));
+  process.env.HOME = tmp;
+  cleanups.push(() => {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  t.after(() => {
+    process.env.HOME = real_home;
+  });
+  return tmp;
+}
+
+after(() => {
+  for (const fn of cleanups) fn();
+});
+
+test("register_descriptor writes descriptor + key files and scan_sessions discovers the peer", async (t) => {
+  const tmp_home = fresh_home(t);
+  const sessions_dir = path.join(tmp_home, ".claude", "sessions");
+  const socket_path = path.join(tmp_home, "peer.sock");
+  const [json_path, key_path, named_path, token] = ClaudeWire.register_descriptor(
+    sessions_dir,
+    "worker-one",
+    process.pid, // this test process stands in for the live session
+    socket_path,
+    "bg",
+    tmp_home,
+    "abcd1234"
+  );
+
+  assert.ok(fs.existsSync(json_path));
+  assert.ok(fs.existsSync(key_path));
+  assert.ok(fs.existsSync(named_path));
+  assert.match(token, /^[0-9a-f]{32}$/); // uuid4().hex
+
+  const meta = JSON.parse(fs.readFileSync(json_path, "utf-8"));
+  assert.equal(meta.name, "worker-one");
+  assert.equal(meta.pid, process.pid);
+  assert.equal(meta.messagingSocketPath, socket_path);
+
+  const peers = ClaudeWire.scan_sessions(sessions_dir);
+  assert.ok(peers["worker-one"]);
+  assert.equal(peers["worker-one"].token, token);
+
+  const redacted = ClaudeWire.redact_peers(peers);
+  assert.equal("token" in redacted["worker-one"], false);
+});
+
+test("is_pid_alive guards against PID reuse via procStart", async (t) => {
+  fresh_home(t);
+  assert.equal(ClaudeWire.is_pid_alive(process.pid, ClaudeWire.compute_proc_start(process.pid)), true);
+  assert.equal(ClaudeWire.is_pid_alive(process.pid, "99999999"), false); // wrong starttime
+  assert.equal(ClaudeWire.is_pid_alive(null), false);
+});
+
+test("send_message delivers an auth + message frame over a UNIX socket", async (t) => {
+  const tmp_home = fresh_home(t);
+  const receiver_socket = path.join(tmp_home, "receiver.sock");
+
+  const received: any[] = [];
+  const receiver = new ClaudeClient({
+    session_name: "receiver",
+    bridge_socket_path: receiver_socket,
+    db_path: path.join(tmp_home, "receiver.db"),
+    on_inbound_message: (event) => {
+      received.push(event);
+    },
+  });
+  receiver.register_session_descriptor("receiver", "bg");
+
+  const listener = receiver.start_bridge_listener(); // resolves when closed
+  t.after(async () => {
+    await receiver.stop_bridge_listener();
+    await listener;
+  });
+  // Wait for the socket to appear.
+  const deadline = Date.now() + 5000;
+  while (!fs.existsSync(receiver_socket) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+
+  const sender = new ClaudeClient({
+    session_name: "sender",
+    bridge_socket_path: path.join(tmp_home, "sender.sock"),
+    db_path: path.join(tmp_home, "sender.db"),
+  });
+
+  const res = await sender.send_message("receiver", "Hello from claude-chatter-ts");
+  assert.equal(res.success, true);
+  assert.equal(res.target, "receiver");
+  assert.ok(res.msg_id);
+
+  // The frame is buffered synchronously on arrival; give the event loop a tick.
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(received.length, 1);
+  assert.equal(received[0].content, "Hello from claude-chatter-ts"); // wrapper unwrapped
+  assert.equal(received[0].msg_id, res.msg_id);
+
+  const unread = receiver.get_unread_messages();
+  assert.ok(unread[res.msg_id]);
+  assert.equal(receiver.get_unread_messages()[res.msg_id], undefined); // marked read
+});
+
+test("MessageStore persists and reloads messages across restarts", async (t) => {
+  const tmp_home = fresh_home(t);
+  const db_path = path.join(tmp_home, "store-test.db");
+  const store = new MessageStore(db_path);
+  store.ensure_session("persisted-session", "deadbeef", "sid-1");
+  store.save_message(
+    "m1",
+    { direction: "inbound", read: false, sender: "peer", content: "hi", timestamp: Date.now() / 1000 },
+    "persisted-session",
+    "deadbeef",
+    "sid-1"
+  );
+  store.close();
+
+  const reopened = new MessageStore(db_path);
+  const msgs = reopened.load_session_messages("persisted-session");
+  assert.ok(msgs["m1"]);
+  assert.equal(msgs["m1"].content, "hi");
+  assert.equal(msgs["m1"].read, false);
+  reopened.close();
+});
+
+test("ResponseStore writes through to the store", async (t) => {
+  const tmp_home = fresh_home(t);
+  const db_path = path.join(tmp_home, "response-store.db");
+  const store = new MessageStore(db_path);
+  // The real client constructor calls ensure_session first; mirror that so the
+  // sessions row exists for id resolution.
+  store.ensure_session("rs-session", "cafe1234", "sid-rs");
+  const rs = new ResponseStore({
+    store,
+    session_name: "rs-session",
+    session_id: "sid-rs",
+    cwd_digest: "cafe1234",
+  });
+  rs.set("m9", { direction: "inbound", read: false, content: "through", timestamp: Date.now() / 1000 });
+
+  const check = new MessageStore(db_path, true);
+  const msgs = check.load_session_messages("sid-rs");
+  assert.equal(msgs["m9"].content, "through");
+  check.close();
+  rs.clear();
+  store.close();
+});

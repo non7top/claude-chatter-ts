@@ -1,0 +1,30 @@
+{
+  "name": "claude-chatter",
+  "version": "0.5.0",
+  "description": "Claude Code peer messaging protocol and client library (TypeScript reference implementation, ported from claude-chatter 0.5.0)",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "bin": {
+    "claude-chatter": "bin/cli.js",
+    "chatter": "bin/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test dist/tests/"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "keywords": [
+    "claude-code",
+    "ipc",
+    "unix-domain-sockets",
+    "peer-messaging"
+  ],
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.6.0"
+  }
+}
