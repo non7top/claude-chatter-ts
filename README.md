@@ -8,6 +8,8 @@ Every module mirrors its Python counterpart one-to-one, with identical class nam
 formats, SQL statements and result dictionaries. Notable deviations are documented inline with
 `DEVIATION:` comments and summarized below.
 
+Versioning: the major version follows the Python reference, which releases first; minor and patch are this port's own.
+
 Zero runtime dependencies: UNIX domain sockets come from `node:net`, persistence from the built-in
 `node:sqlite` (Node >= 22.13, the first 22.x release where it needs no flag).
 

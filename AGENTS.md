@@ -44,6 +44,14 @@ make package    # npm pack into pack/, then check-package.sh
 - Repo settings are declarative in `.github/repo-config.json`; `gh repo-config push --dry-run` printing "No changes" is the drift check.
 - Test a workflow with `act` on a throwaway copy of the repo, never with `--bind` on the working tree: the checkout step can delete the tree. Jobs that attest, sign or publish need real OIDC and only run on GitHub.
 
+## Versioning
+
+Only the major version follows the reference (the Python `claude-chatter` on PyPI), and the reference ships first. Minor and patch are this port's own: a port-only fix or feature bumps them as usual.
+
+- The port never runs ahead: its major must not exceed the reference's latest major. `scripts/check_reference_major.py` checks this, and `release.yml` runs it before publishing and fails if the port is ahead. When the reference is ahead, it only prints a warning, since patching the older major stays allowed.
+- When the reference reaches a new major, port it, then release with a `Release-As: N.0.0` footer in the body of the parity commit (release-please forces that version). Do not rely on a `feat!:` to get there.
+- Both are at major 0 today, which is why the port releases as 0.5.x.
+
 ## Releasing
 
 release-please opens a release PR from the commits; merging it tags `vX.Y.Z` and updates the version in `package.json` and the manifest (do not edit those by hand). `release.yml` then builds the tarball, attests and signs it, attaches it to the GitHub release, and publishes to npm with trusted publishing: no token, provenance is automatic.
