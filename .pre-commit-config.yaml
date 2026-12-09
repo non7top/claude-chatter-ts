@@ -23,7 +23,7 @@ repos:
   # subjects, so a malformed one silently drops out of the release. `deps` is
   # the prefix Dependabot uses here.
   - repo: https://github.com/compilerla/conventional-pre-commit
-    rev: v4.4.0
+    rev: v4.5.0
     hooks:
       - id: conventional-pre-commit
         stages: [commit-msg]
