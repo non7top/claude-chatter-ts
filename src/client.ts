@@ -21,7 +21,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as net from "node:net";
 import * as crypto from "node:crypto";
-import { ClaudeWire, glob, open_unix_connection, with_timeout } from "./wire";
+import { ClaudeWire, end_and_wait_closed, glob, open_unix_connection, with_timeout } from "./wire";
 import { MessageStore, ResponseStore, type MessageEntry } from "./storage";
 import { AmbiguousSessionError, SessionNameInUseError, StorageError, type PeerRecord } from "./exceptions";
 import { logger } from "./logging";
@@ -31,6 +31,16 @@ function sleepSync(ms: number): void {
   const sab = new SharedArrayBuffer(4);
   const arr = new Int32Array(sab);
   Atomics.wait(arr, 0, 0, ms);
+}
+
+/** os.access(p, W_OK): fs.accessSync throws instead of returning false. */
+function is_writable(p: string): boolean {
+  try {
+    fs.accessSync(p, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** os.path.realpath that never throws (Python's realpath is lenient). */
@@ -415,7 +425,7 @@ export class ClaudeClient {
     try {
       const uid = process.getuid!(); // DEVIATION: os.getuid() is POSIX-only; Windows throws and falls through.
       const cc_socks_dir = `/run/user/${uid}/cc-socks`;
-      if (fs.existsSync(cc_socks_dir) && fs.accessSync(cc_socks_dir, fs.constants.W_OK) === undefined) {
+      if (is_writable(cc_socks_dir)) {
         return path.join(cc_socks_dir, `bridge-${sname}.sock`);
       }
 
@@ -649,9 +659,9 @@ export class ClaudeClient {
         }
         writer.write(JSON.stringify(frame) + "\n");
       } finally {
-        writer.end();
-        await new Promise<void>((resolve) => writer.once("close", () => resolve()));
+        await end_and_wait_closed(writer);
       }
+      if (writer.errored) throw writer.errored;
       const notice = await with_timeout(waiter, timeout ?? null);
       return { success: true, target: peer!.name, msg_id, notice };
     } catch (e: any) {
@@ -765,9 +775,9 @@ export class ClaudeClient {
           }
           writer.write(JSON.stringify(notice) + "\n");
         } finally {
-          writer.end();
-          await new Promise<void>((resolve) => writer.once("close", () => resolve()));
+          await end_and_wait_closed(writer);
         }
+        if (writer.errored) throw writer.errored;
         notified += 1;
       } catch (e: any) {
         logger.error(`Failed to send an idle notice to ${sub.reply}: ${e}`);
@@ -837,8 +847,8 @@ export class ClaudeClient {
         /* asyncio.TimeoutError and friends are swallowed in Python too */
       }
 
-      writer.end();
-      await new Promise<void>((resolve) => writer.once("close", () => resolve()));
+      await end_and_wait_closed(writer);
+      if (writer.errored) throw writer.errored;
 
       const entry: MessageEntry = {
         direction: "outbound",
@@ -932,7 +942,8 @@ export class ClaudeClient {
       }
 
       await new Promise<void>((resolve) => {
-        let buf = "";
+        // Raw bytes: decoding per chunk would corrupt multibyte characters split across chunks.
+        let buf: Buffer = Buffer.alloc(0);
         let finished = false;
         const finish = () => {
           if (finished) return;
@@ -1063,8 +1074,8 @@ export class ClaudeClient {
         };
 
         const onData = (chunk: Buffer) => {
-          buf += chunk.toString("utf-8");
-          if (Buffer.byteLength(buf, "utf-8") > ClaudeClient.MAX_FRAME_BYTES) {
+          buf = Buffer.concat([buf, chunk]);
+          if (buf.length > ClaudeClient.MAX_FRAME_BYTES) {
             // Mirrors asyncio StreamReader limit -> ValueError on readline.
             logger.error(`Inbound frame exceeds ${ClaudeClient.MAX_FRAME_BYTES} bytes; closing connection`);
             socket.destroy();
@@ -1072,9 +1083,9 @@ export class ClaudeClient {
             return;
           }
           let idx;
-          while ((idx = buf.indexOf("\n")) !== -1) {
-            const line = buf.slice(0, idx);
-            buf = buf.slice(idx + 1);
+          while ((idx = buf.indexOf(0x0a)) !== -1) {
+            const line = buf.subarray(0, idx).toString("utf-8");
+            buf = buf.subarray(idx + 1);
             if (!process_line(line)) {
               socket.end();
               finish();

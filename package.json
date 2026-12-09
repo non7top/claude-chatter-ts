@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test dist/tests/"
+    "test": "npm run build && node --test \"dist/tests/*.test.js\""
   },
   "engines": {
     "node": ">=22.5"

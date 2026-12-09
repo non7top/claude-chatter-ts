@@ -12,6 +12,7 @@ import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import * as net from "node:net";
 import { ClaudeClient, ClaudeWire, MessageStore, ResponseStore } from "../src/index";
 
 const real_home = process.env.HOME!;
@@ -123,6 +124,75 @@ test("send_message delivers an auth + message frame over a UNIX socket", async (
   const unread = receiver.get_unread_messages();
   assert.ok(unread[res.msg_id]);
   assert.equal(receiver.get_unread_messages()[res.msg_id], undefined); // marked read
+});
+
+for (const [label, on_connection] of [
+  ["closes after reading the frame", (s: net.Socket) => s.on("data", () => s.destroy())],
+  ["closes on connect", (s: net.Socket) => s.destroy()],
+] as Array<[string, (s: net.Socket) => void]>) {
+  test(`send_message settles when the peer ${label}`, async (t) => {
+    const tmp_home = fresh_home(t);
+    const peer_socket = path.join(tmp_home, "closer.sock");
+    const server = net.createServer((s) => {
+      s.on("error", () => undefined);
+      on_connection(s);
+    });
+    await new Promise<void>((resolve) => server.listen(peer_socket, resolve));
+    t.after(() => {
+      server.close();
+    });
+    ClaudeWire.register_descriptor(path.join(tmp_home, ".claude", "sessions"), "closer", process.pid, peer_socket, "bg", tmp_home, "aaaa1111");
+
+    const sender = new ClaudeClient({
+      session_name: "sender",
+      bridge_socket_path: path.join(tmp_home, "sender.sock"),
+      enable_storage: false,
+      as_bridge: false,
+    });
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), 8000);
+    });
+    const outcome = await Promise.race([sender.send_message("closer", "hi"), timeout]);
+    clearTimeout(timer);
+    assert.notEqual(outcome, "timeout");
+  });
+}
+
+test("a large multibyte message arrives intact across socket chunks", async (t) => {
+  const tmp_home = fresh_home(t);
+  const receiver_socket = path.join(tmp_home, "receiver.sock");
+  let received: string | null = null;
+  const receiver = new ClaudeClient({
+    session_name: "receiver",
+    bridge_socket_path: receiver_socket,
+    enable_storage: false,
+    on_inbound_message: (event) => {
+      received = event.content;
+    },
+  });
+  receiver.register_session_descriptor("receiver", "bg");
+  const listener = receiver.start_bridge_listener();
+  t.after(async () => {
+    await receiver.stop_bridge_listener();
+    await listener;
+  });
+  const deadline = Date.now() + 5000;
+  while (!fs.existsSync(receiver_socket) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+
+  const sender = new ClaudeClient({
+    session_name: "sender",
+    bridge_socket_path: path.join(tmp_home, "sender.sock"),
+    enable_storage: false,
+    as_bridge: false,
+  });
+  const text = "Привет ".repeat(200000);
+  const res = await sender.send_message("receiver", text);
+  assert.equal(res.success, true);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(received === text, true);
 });
 
 test("MessageStore persists and reloads messages across restarts", async (t) => {
