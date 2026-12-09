@@ -1,0 +1,21 @@
+# Changelog
+
+## [0.5.1](https://github.com/non7top/claude-chatter-ts/compare/v0.5.0...v0.5.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **client:** decode inbound frames per line so multibyte text survives chunk splits ([1ab0287](https://github.com/non7top/claude-chatter-ts/commit/1ab02873afa72c7b932c12886d5b9bd46321dda4))
+* **client:** fall back to /tmp/cc-socks when the run dir is not writable ([2f25ed3](https://github.com/non7top/claude-chatter-ts/commit/2f25ed3fa5d1b28c686dbe8d67fe6438e0b2d002))
+* **client:** handle early peer close, split UTF-8 frames, socket dir fallback ([7517ba9](https://github.com/non7top/claude-chatter-ts/commit/7517ba9d7b254343c5c76544a00ddad3067534a5))
+* **client:** no hang or crash when a peer closes the socket early ([d959f78](https://github.com/non7top/claude-chatter-ts/commit/d959f78910ff0f4750f560e3bcafa316e3549153))
+* **release:** publish the tarball by ./ path ([9b393b2](https://github.com/non7top/claude-chatter-ts/commit/9b393b2a1fe99334f6531f662176747c466d58ee))
+* **release:** publish the tarball by ./ path so npm does not read it as a GitHub repo ([5eb0995](https://github.com/non7top/claude-chatter-ts/commit/5eb099519624fa67063813d9ced30e14cb447c58))
+* **tests:** run test files by glob so npm test works on Node 22 ([69f292f](https://github.com/non7top/claude-chatter-ts/commit/69f292f5067b83def766a7b8fa3c95838ab376fc))
+
+
+### Dependencies
+
+* bump https://github.com/compilerla/conventional-pre-commit ([78b240b](https://github.com/non7top/claude-chatter-ts/commit/78b240bca068076174995a7fba3b0b5cdd284e08))
+* bump sigstore/cosign-installer ([bce1dba](https://github.com/non7top/claude-chatter-ts/commit/bce1dba53223954dd2622eef26a950eb367bfec4))
+* bump the npm-dev-dependencies group with 2 updates ([4199258](https://github.com/non7top/claude-chatter-ts/commit/4199258859a591e6f2fa15ac9a050b1468c17249))
