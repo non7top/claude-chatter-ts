@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/non7top/claude-chatter-ts/compare/v0.5.2...v0.6.0) (2026-12-18)
+
+
+### Features
+
+* **wire:** default peerPidResolver to so-peercred ([fe2536f](https://github.com/non7top/claude-chatter-ts/commit/fe2536f86fb1e2298ad5e5ece41db81a8ba36191))
+* **wire:** default peerPidResolver to so-peercred for SO_PEERCRED verification ([b9d02f3](https://github.com/non7top/claude-chatter-ts/commit/b9d02f3e02af6a2ff6366f4e0a8daee59093c32e))
+
 ## [0.5.2](https://github.com/non7top/claude-chatter-ts/compare/v0.5.1...v0.5.2) (2026-12-18)
 
 
