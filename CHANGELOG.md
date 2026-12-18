@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/non7top/claude-chatter-ts/compare/v0.5.1...v0.5.2) (2026-12-18)
+
+
+### Dependencies
+
+* bump @types/node ([76f8791](https://github.com/non7top/claude-chatter-ts/commit/76f8791b3a00fa9a46bbfcb617485484538d1152))
+
 ## [0.5.1](https://github.com/non7top/claude-chatter-ts/compare/v0.5.0...v0.5.1) (2026-12-09)
 
 
