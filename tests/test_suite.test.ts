@@ -13,6 +13,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as net from "node:net";
+import { spawn } from "node:child_process";
 import { ClaudeClient, ClaudeWire, MessageStore, ResponseStore } from "../src/index";
 
 const real_home = process.env.HOME!;
@@ -193,6 +194,125 @@ test("a large multibyte message arrives intact across socket chunks", async (t) 
   assert.equal(res.success, true);
   await new Promise((r) => setTimeout(r, 500));
   assert.equal(received === text, true);
+});
+
+const PEER_SCRIPT = `
+const net = require("node:net");
+const [socket_path, frame] = process.argv.slice(1);
+process.stdin.once("data", () => {
+  const sock = net.connect({ path: socket_path }, () => {
+    sock.write(frame + "\\n", () => process.stdout.write("sent\\n"));
+  });
+  sock.on("error", () => process.exit(1));
+  process.stdin.on("end", () => sock.destroy());
+});
+`;
+
+/** Starts a separate process that connects to socket_path and sends one frame once told to. */
+function spawn_peer(t: TestContext, socket_path: string, frame: object) {
+  const child = spawn(process.execPath, ["-e", PEER_SCRIPT, socket_path, JSON.stringify(frame)], {
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  t.after(() => {
+    child.kill();
+  });
+  const sent = new Promise<void>((resolve) => child.stdout.once("data", () => resolve()));
+  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  return {
+    pid: child.pid!,
+    send: () => {
+      child.stdin.write("go\n");
+      return sent;
+    },
+    stop: () => {
+      child.kill();
+      return exited;
+    },
+  };
+}
+
+async function inbound_from_peer(
+  t: TestContext,
+  register_peer_as: string | null
+): Promise<{ event: any; peer_pid: number }> {
+  const tmp_home = fresh_home(t);
+  const receiver_socket = path.join(tmp_home, "receiver.sock");
+  const received = new Promise<any>((resolve) => {
+    const receiver = new ClaudeClient({
+      session_name: "receiver",
+      bridge_socket_path: receiver_socket,
+      enable_storage: false,
+      on_inbound_message: resolve,
+    });
+    // Not registered: an ancestor of the peer that is a live session would also verify it.
+    const listener = receiver.start_bridge_listener();
+    t.after(async () => {
+      await receiver.stop_bridge_listener();
+      await listener;
+    });
+  });
+  const deadline = Date.now() + 5000;
+  while (!fs.existsSync(receiver_socket) && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+
+  const peer = spawn_peer(t, receiver_socket, {
+    msgV: 1,
+    msg_id: "peercred-1",
+    type: "user",
+    sender: "spoofed-name",
+    message: { role: "user", content: "hello" },
+  });
+  if (register_peer_as) {
+    ClaudeWire.register_descriptor(path.join(tmp_home, ".claude", "sessions"), register_peer_as, peer.pid, path.join(tmp_home, "peer.sock"), "bg", tmp_home, "bbbb2222");
+  }
+  await peer.send();
+  const event = await received;
+  // stop_bridge_listener waits for open connections, so the peer must be gone before teardown.
+  await peer.stop();
+  return { event, peer_pid: peer.pid };
+}
+
+test("peer_pid reads the connecting process's pid from a real UNIX socket", async (t) => {
+  const tmp_home = fresh_home(t);
+  const socket_path = path.join(tmp_home, "pid.sock");
+  const accepted = new Promise<net.Socket>((resolve) => {
+    const server = net.createServer(resolve);
+    server.listen(socket_path);
+    t.after(() => {
+      server.close();
+    });
+  });
+  const peer = spawn_peer(t, socket_path, { type: "user" });
+  while (!fs.existsSync(socket_path)) await new Promise((r) => setTimeout(r, 20));
+  await peer.send();
+  const server_side = await accepted;
+  t.after(() => {
+    server_side.destroy();
+  });
+  assert.equal(ClaudeWire.peer_pid(server_side), peer.pid);
+
+  const saved = ClaudeWire.peerPidResolver;
+  ClaudeWire.peerPidResolver = null;
+  t.after(() => {
+    ClaudeWire.peerPidResolver = saved;
+  });
+  assert.equal(ClaudeWire.peer_pid(server_side), null);
+});
+
+test("an inbound frame from a registered session is sender_verified with its peer_pid", async (t) => {
+  const { event, peer_pid } = await inbound_from_peer(t, "real-peer");
+  assert.equal(event.sender_verified, true);
+  assert.equal(event.peer_pid, peer_pid);
+  assert.equal(event.sender, "real-peer");
+  assert.equal(event.claimed_sender, "spoofed-name");
+});
+
+test("an inbound frame from an unregistered process resolves peer_pid but is not sender_verified", async (t) => {
+  const { event, peer_pid } = await inbound_from_peer(t, null);
+  assert.equal(event.sender_verified, false);
+  assert.equal(event.peer_pid, peer_pid);
+  assert.equal(event.sender, "spoofed-name");
 });
 
 test("MessageStore persists and reloads messages across restarts", async (t) => {

@@ -8,14 +8,15 @@
  * DEVIATIONS (platform-level, all marked inline with "DEVIATION:"):
  *  - psutil is replaced by direct /proc reads plus process.kill(pid, 0) probes.
  *  - asyncio.open_unix_connection is replaced by a net.connect wrapper.
- *  - SO_PEERCRED has no Node binding; peer_pid() delegates to an optional
- *    pluggable resolver (see ClaudeWire.peerPidResolver).
+ *  - SO_PEERCRED has no Node binding; peer_pid() delegates to a pluggable
+ *    resolver that defaults to the so-peercred add-on (see ClaudeWire.peerPidResolver).
  */
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as net from "node:net";
 import * as crypto from "node:crypto";
+import { peerPid } from "so-peercred";
 import { logger } from "./logging";
 import type { PeerRecord } from "./exceptions";
 
@@ -153,12 +154,12 @@ export class ClaudeWire {
 
   /**
    * Hook standing in for Linux SO_PEERCRED (py: struct.unpack("3i", getsockopt(...))).
-   * DEVIATION: Node.js exposes no SO_PEERCRED binding, so out of the box
-   * peer_pid() returns null and inbound senders are reported with
-   * sender_verified=false. Native add-ons or FFI bindings can install a
-   * resolver here that reads the peer credentials of `sock`'s file descriptor.
+   * DEVIATION: Node.js exposes no SO_PEERCRED binding, so the default is the
+   * so-peercred add-on, which returns null where it cannot read credentials
+   * (inbound senders are then reported with sender_verified=false). Tests or
+   * other bindings can replace it; null disables resolution.
    */
-  static peerPidResolver: ((sock: net.Socket) => number | null) | null = null;
+  static peerPidResolver: ((sock: net.Socket) => number | null) | null = peerPid;
 
   /**
    * Verifies if a process PID is currently alive.
@@ -207,7 +208,7 @@ export class ClaudeWire {
 
   /**
    * PID of the process on the other end of a connected unix socket.
-   * DEVIATION: see ClaudeWire.peerPidResolver - null unless a resolver is installed.
+   * DEVIATION: see ClaudeWire.peerPidResolver - null when the resolver is unset or cannot read credentials.
    */
   static peer_pid(sock: net.Socket | null): number | null {
     if (sock == null || !ClaudeWire.peerPidResolver) return null;

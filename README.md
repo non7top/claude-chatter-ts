@@ -10,8 +10,9 @@ formats, SQL statements and result dictionaries. Notable deviations are document
 
 Versioning: the major version follows the Python reference, which releases first; minor and patch are this port's own.
 
-Zero runtime dependencies: UNIX domain sockets come from `node:net`, persistence from the built-in
-`node:sqlite` (Node >= 22.13, the first 22.x release where it needs no flag).
+One runtime dependency, [`so-peercred`](https://github.com/non7top/so-peercred), which reads the peer
+PID of a UNIX socket (`SO_PEERCRED`). Everything else is built in: UNIX domain sockets come from
+`node:net`, persistence from `node:sqlite` (Node >= 22.13, the first 22.x release where it needs no flag).
 
 ## Install
 
@@ -118,10 +119,12 @@ All are marked inline with `DEVIATION:` comments; the wire protocol itself is un
 2. **psutil → `/proc` + `process.kill`.** `is_pid_alive` reads `/proc/<pid>/stat` field 22 (starttime)
    and probes with `signal 0`, checking the zombie state field; ancestor lookup walks the `/proc` ppid
    chain (Linux only, like the rest of the liveness logic).
-3. **SO_PEERCRED has no Node binding.** `ClaudeWire.peer_pid()` returns `null` unless a resolver is
-   installed via `ClaudeWire.peerPidResolver = (sock) => ...` (native add-on or FFI). Without it,
-   inbound senders are reported with `sender_verified: false` and the claimed name - same shape as the
-   Python fallback path.
+3. **SO_PEERCRED has no Node binding.** `ClaudeWire.peer_pid()` calls `ClaudeWire.peerPidResolver`,
+   which defaults to `peerPid` from `so-peercred` (a Node-API add-on with prebuilt binaries), so inbound
+   senders are verified like in Python's `getsockopt(SO_PEERCRED)`. Where `so-peercred` cannot read the
+   credentials it returns `null`, and senders are reported with `sender_verified: false` and the claimed
+   name - the same shape as the Python fallback path. Assign `ClaudeWire.peerPidResolver = (sock) => ...`
+   to replace the resolver, or `null` to disable it.
 4. **sqlite3 → `node:sqlite`.** Synchronous `DatabaseSync` maps almost 1:1; Python's `with conn:`
    transaction blocks become an explicit `BEGIN IMMEDIATE / COMMIT / ROLLBACK` helper, and read-only
    `mode=ro` URIs become `{ readOnly: true }`. SQL statements are byte-identical.
