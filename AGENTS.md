@@ -6,7 +6,7 @@ TypeScript port of the Python `claude-chatter` 0.5.0 package (Claude Code peer m
 
 - Every module mirrors its Python counterpart one-to-one. Keep the snake_case method names, wire formats, SQL statements and result dictionaries as they are, so the two implementations can be traced side by side and databases stay interchangeable. Do not rename or tidy them.
 - A difference from the Python behavior gets an inline `DEVIATION:` comment and a line in the README section "Notable deviations from the Python original".
-- Zero runtime dependencies. Node >= 22.13 (`node:sqlite` needs no flag from 22.13). Linux only for the process liveness logic.
+- One runtime dependency, `so-peercred`, the default `ClaudeWire.peerPidResolver`: it stands in for Python's `getsockopt(SO_PEERCRED)`, so Node keeps parity on `peer_pid` and `sender_verified`. Keep it in `dependencies`, not `optionalDependencies`, so `--omit=optional` cannot silently drop sender verification. Add no other runtime dependency. Node >= 22.13 (`node:sqlite` needs no flag from 22.13). Linux only for the process liveness logic.
 - The package ships `dist/src` and `bin` only (`files` in `package.json`). `exports` exposes the entry point and `package.json`, so deep imports are not supported.
 
 ## Layout
