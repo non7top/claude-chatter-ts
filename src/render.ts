@@ -1,7 +1,7 @@
 /**
  * Plain-text table output for the CLI.
  *
- * Mirrors claude_chatter/render.py (claude-chatter 0.5.0). Column tuples are
+ * Mirrors claude_chatter/render.py (claude-chatter 0.6.0). Column tuples are
  * [header, getter] or [header, getter, drop_rank]; on a narrow terminal
  * columns with a rank are dropped, highest rank first. The last column is
  * never dropped.
@@ -156,6 +156,7 @@ export function sessions_table(peers: Record<string, any>, width?: number | null
   const columns: Column[] = [
     ["NAME", (p) => p.name],
     ["PID", (p) => p.pid],
+    ["AGENT", (p) => p.agent, 2],
     ["KIND", (p) => p.kind, 2],
     ["STATUS", (p) => p.status],
     ["SID", (p) => String(p.sessionId ?? "").slice(0, 4), 3],

@@ -1,7 +1,7 @@
 /**
  * Exceptions for the claude-chatter library.
  *
- * Mirrors claude_chatter/exceptions.py (claude-chatter 0.5.0). Class names and
+ * Mirrors claude_chatter/exceptions.py (claude-chatter 0.6.0). Class names and
  * hierarchy are kept identical for tracing; Python exceptions become Error
  * subclasses carrying the same attributes.
  */

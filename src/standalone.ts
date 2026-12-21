@@ -3,13 +3,17 @@
  * (tied to whatever TTY, process manager, or supervisor the user chooses to run
  * it under - nothing auto-spawns it). Runs the socket listener loop.
  *
- * Mirrors claude_chatter/standalone.py (claude-chatter 0.5.0).
+ * Mirrors claude_chatter/standalone.py (claude-chatter 0.6.0).
  */
 import { ClaudeClient } from "./client";
 import { logger } from "./logging";
 
-export async function run_standalone(client: ClaudeClient): Promise<void> {
-  client.register_session_descriptor(client.session_name, "bg");
+export async function run_standalone(
+  client: ClaudeClient,
+  agent?: string | null,
+  agent_version?: string | null
+): Promise<void> {
+  client.register_session_descriptor(client.session_name, "bg", agent, agent_version);
 
   // DEVIATION: asyncio loop.add_signal_handler -> process signal listeners.
   let on_signal: () => void = () => undefined;
@@ -39,5 +43,8 @@ export async function run_standalone(client: ClaudeClient): Promise<void> {
 
   client.cleanup_session_descriptor();
   client.cleanup_socket();
+  if (client.listener_error) {
+    throw new Error(`Bridge listener failed: ${client.listener_error}`);
+  }
   logger.info("Standalone daemon shut down gracefully.");
 }

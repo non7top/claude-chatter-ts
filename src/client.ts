@@ -4,7 +4,7 @@
  * persistence, and the send/receive primitives used to communicate with
  * other Claude Code sessions.
  *
- * Mirrors claude_chatter/client.py (claude-chatter 0.5.0). Method names, wire
+ * Mirrors claude_chatter/client.py (claude-chatter 0.6.0). Method names, wire
  * formats and result dictionaries are kept identical for tracing.
  *
  * DEVIATIONS:
@@ -112,7 +112,11 @@ export class ClaudeClient {
   registered_token: string | null = null;
   registered_pid?: number;
   require_auth: boolean;
+  listener_error: string | null = null;
+  agent?: string | null;
+  agent_version?: string | null;
 
+  private _socket_identity: [number, number] | null = null;
   private _background_tasks = new Set<Promise<any>>();
   private _listening = false;
   // DEVIATION: asyncio.Future -> stored promise resolvers keyed by msg_id.
@@ -135,7 +139,8 @@ export class ClaudeClient {
     this.require_auth = opts.require_auth ?? false;
 
     const env_name = process.env.CHATTER_SESSION_NAME;
-    this.session_name = opts.session_name || env_name || this._derive_default_session_name();
+    const explicit_name = opts.session_name || env_name;
+    this.session_name = explicit_name || this._derive_default_session_name();
 
     const env_socket = process.env.CHATTER_BRIDGE_SOCKET;
     if (opts.bridge_socket_path) {
@@ -164,17 +169,12 @@ export class ClaudeClient {
         if (existing_id) {
           this.session_id = existing_id;
         } else {
-          const persisted_name = ClaudeClient.read_persisted_session_name(this.project_path);
-          if (!opts.session_name || opts.session_name === persisted_name) {
-            this.session_id = this._derive_session_id();
-          } else {
-            this.session_id = crypto.randomUUID();
-          }
+          this.session_id = this._pick_session_id(explicit_name);
         }
       }
       if (!this.read_only) {
         this.store.ensure_session(this.session_name, this._cwd_digest(), this.session_id);
-        if (this.as_bridge && !this._is_clashing && !opts.session_name && !env_name) {
+        if (this.as_bridge && !this._is_clashing && !explicit_name) {
           this.persist_default_session_name(this.session_name);
           this.persist_session_id(this.session_id!);
         }
@@ -189,7 +189,7 @@ export class ClaudeClient {
       });
     } else {
       this.store = null;
-      this.session_id = opts.session_id || this._derive_session_id();
+      this.session_id = opts.session_id || this._pick_session_id(explicit_name);
       this.response_store = new Map();
     }
   }
@@ -302,6 +302,14 @@ export class ClaudeClient {
 
   private _persisted_id_path(cwd_digest: string): string {
     return path.join(this._ensure_names_dir(), `${cwd_digest}.id`);
+  }
+
+  private _pick_session_id(explicit_name?: string | null): string {
+    if (this._is_clashing) return crypto.randomUUID();
+    if (!explicit_name || explicit_name === ClaudeClient.read_persisted_session_name(this.project_path)) {
+      return this._derive_session_id();
+    }
+    return crypto.randomUUID();
   }
 
   private _derive_session_id(): string {
@@ -426,16 +434,16 @@ export class ClaudeClient {
       const uid = process.getuid!(); // DEVIATION: os.getuid() is POSIX-only; Windows throws and falls through.
       const cc_socks_dir = `/run/user/${uid}/cc-socks`;
       if (is_writable(cc_socks_dir)) {
-        return path.join(cc_socks_dir, `bridge-${sname}.sock`);
+        return path.join(cc_socks_dir, `bridge-${sname}-${pid}.sock`);
       }
 
       const fallback_dir = "/tmp/cc-socks";
       fs.mkdirSync(fallback_dir, { recursive: true });
-      return path.join(fallback_dir, `bridge-${sname}.sock`);
+      return path.join(fallback_dir, `bridge-${sname}-${pid}.sock`);
     } catch {
       /* ignore */
     }
-    return `/tmp/bridge_${sname}.sock`;
+    return `/tmp/bridge_${sname}-${pid}.sock`;
   }
 
   /**
@@ -498,6 +506,7 @@ export class ClaudeClient {
             token,
             cwd,
             kind: meta.kind ?? "interactive",
+            ...ClaudeWire.descriptor_identity(meta),
             updatedAt: meta.updatedAt ?? null,
             status: meta.status ?? "active",
             jobId: meta.jobId ?? null,
@@ -530,9 +539,6 @@ export class ClaudeClient {
 
     const current_sessions = ClaudeWire.index_peers(live_by_pid.values());
     this.active_peers = current_sessions;
-    if (this.store) {
-      this.store.prune();
-    }
     logger.info(`Session analysis complete. Active peers: ${Object.keys(current_sessions).length}, Purged: ${purged_count}`);
     return this.active_peers;
   }
@@ -579,7 +585,11 @@ export class ClaudeClient {
 
   /** Returns [peer, null] for a reachable target, or [null, error_result]. */
   private async _resolve_live_target(target: string): Promise<[PeerRecord | null, Record<string, any> | null]> {
-    await this.verify_and_purge_sessions();
+    if (this.as_bridge) {
+      await this.verify_and_purge_sessions();
+    } else {
+      this.active_peers = ClaudeWire.scan_sessions(this.sessions_dir);
+    }
 
     let peer: PeerRecord | null;
     try {
@@ -891,7 +901,14 @@ export class ClaudeClient {
     return this.send_message(target_session, message_content, opts);
   }
 
-  register_session_descriptor(session_name = "bridge", kind = "bg"): void {
+  register_session_descriptor(
+    session_name = "bridge",
+    kind = "bg",
+    agent?: string | null,
+    agent_version?: string | null
+  ): void {
+    this.agent = agent || this.agent || process.env.CHATTER_AGENT || null;
+    this.agent_version = agent_version || this.agent_version || process.env.CHATTER_AGENT_VERSION || null;
     const sanitized = session_name || this.session_name || "bridge";
     const [json_p, key_p, named_p, tok] = ClaudeWire.register_descriptor(
       this.sessions_dir,
@@ -901,7 +918,9 @@ export class ClaudeClient {
       kind,
       this._project_path(),
       this._cwd_digest(),
-      this.session_id ?? null
+      this.session_id ?? null,
+      this.agent,
+      this.agent_version
     );
     this.session_json_path = json_p;
     this.session_key_path = key_p;
@@ -1218,6 +1237,12 @@ export class ClaudeClient {
   /** Blocks like Python's serve_forever(): resolves when the server closes. */
   async start_bridge_listener(): Promise<void> {
     if (fs.existsSync(this.bridge_socket_path)) {
+      if (await this._socket_has_listener()) {
+        const msg = `Something is already listening on ${this.bridge_socket_path}`;
+        logger.error(`Bridge listener server error: ${msg}`);
+        this.listener_error = msg;
+        return;
+      }
       try {
         fs.unlinkSync(this.bridge_socket_path);
       } catch (e: any) {
@@ -1237,6 +1262,8 @@ export class ClaudeClient {
         });
       });
       this._server = server;
+      const created = fs.statSync(this.bridge_socket_path);
+      this._socket_identity = [created.dev, created.ino];
       fs.chmodSync(this.bridge_socket_path, 0o600); // stat.S_IRUSR | stat.S_IWUSR
       logger.info(`Bridge server operational on: ${this.bridge_socket_path}`);
       this._listening = true;
@@ -1252,9 +1279,21 @@ export class ClaudeClient {
       }
     } catch (e: any) {
       logger.error(`Bridge listener server error: ${e}`);
+      this.listener_error = String(e?.message ?? e) || (e?.name ?? "Error");
     } finally {
       this._listening = false;
     }
+  }
+
+  private async _socket_has_listener(): Promise<boolean> {
+    let sock: net.Socket;
+    try {
+      sock = await with_timeout(open_unix_connection(this.bridge_socket_path), 1.0);
+    } catch {
+      return false;
+    }
+    await end_and_wait_closed(sock).catch(() => undefined);
+    return true;
   }
 
   /** Alias kept from the Python class body (`start_listener = start_bridge_listener`). */
@@ -1282,11 +1321,17 @@ export class ClaudeClient {
     if (this.store) {
       this.store.close();
     }
-    if (fs.existsSync(this.bridge_socket_path)) {
-      try {
+    const identity = this._socket_identity;
+    this._socket_identity = null;
+    if (identity === null) return;
+    try {
+      const current = fs.statSync(this.bridge_socket_path);
+      if (current.dev === identity[0] && current.ino === identity[1]) {
         fs.unlinkSync(this.bridge_socket_path);
         logger.info(`Cleaned up socket file ${this.bridge_socket_path}`);
-      } catch (e: any) {
+      }
+    } catch (e: any) {
+      if (e?.code !== "ENOENT") {
         logger.error(`Error removing socket file ${this.bridge_socket_path}: ${e}`);
       }
     }

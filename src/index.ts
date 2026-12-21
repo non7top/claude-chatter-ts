@@ -2,7 +2,7 @@
  * claude-chatter: Generic peer messaging and session protocol library for Claude Code.
  *
  * TypeScript reference implementation ported from claude_chatter/__init__.py
- * (claude-chatter 0.5.0). Exports mirror the Python package's __all__.
+ * (claude-chatter 0.6.0). Exports mirror the Python package's __all__.
  */
 export { ClaudeWire } from "./wire";
 export { ClaudeClient } from "./client";

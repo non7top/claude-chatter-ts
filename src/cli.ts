@@ -1,7 +1,7 @@
 /**
  * CLI entry point for claude-chatter: argument parsing and mode dispatch.
  *
- * Mirrors claude_chatter/cli.py (claude-chatter 0.5.0). Each mode is a
+ * Mirrors claude_chatter/cli.py (claude-chatter 0.6.0). Each mode is a
  * command; list, jobs, inbox, history and send print a table, or JSON with
  * --json. --socket, --name, --db and --project-path go before or after the
  * command (argparse SUPPRESS semantics are reproduced by accepting the common
@@ -29,6 +29,8 @@ interface CliArgs {
   name?: string;
   db?: string;
   project_path?: string;
+  agent?: string;
+  agent_version?: string;
   json: boolean;
   positional: string[];
 }
@@ -38,13 +40,14 @@ const USAGE = `usage: claude-chatter [--socket SOCKET] [--name NAME] [--db DB] [
 Claude Code peer messaging protocol and client CLI tool
 
 commands:
-  list                       List all active Claude Code sessions
-  jobs                       List Claude Code background jobs from ~/.claude/jobs
+  list [--agent AGENT]       List all active Claude Code sessions (only those of AGENT with --agent)
+  jobs                      List Claude Code background jobs from ~/.claude/jobs
   inbox                      List unread inbound messages from persisted inbox
   history                    List full persisted message history
   send SESSION MESSAGE       Send message to target Claude Code session
   purge                      Proactively scan and purge dead session files
   standalone (daemon)        Run as standalone daemon listener
+                             [--agent AGENT] [--agent-version VERSION]
 
 options:
   --socket SOCKET            Path to bridge Unix socket
@@ -58,6 +61,14 @@ const COMMON_FLAGS: Record<string, keyof Omit<CliArgs, "command" | "json" | "pos
   "--name": "name",
   "--db": "db",
   "--project-path": "project_path",
+  "--agent": "agent",
+  "--agent-version": "agent_version",
+};
+
+// argparse scopes these to subcommands; the hand-rolled parser accepts them anywhere and main() enforces the scope.
+const FLAG_COMMANDS: Record<string, string[]> = {
+  "--agent": ["list", "standalone", "daemon"],
+  "--agent-version": ["standalone", "daemon"],
 };
 
 export function parse_args(argv: string[]): CliArgs {
@@ -106,14 +117,16 @@ function _emit(args: CliArgs, data: any, table: (d: any) => string): void {
 
 async function _cmd_list(args: CliArgs): Promise<void> {
   const client = _new_client(args);
-  const peers = ClaudeClient.redact_peers(await client.verify_and_purge_sessions());
+  let peers = client.list_sessions();
+  if (args.agent) {
+    peers = Object.fromEntries(Object.entries(peers).filter(([, p]) => p.agent === args.agent));
+  }
   _emit(args, peers, sessions_table);
 }
 
 async function _cmd_jobs(args: CliArgs): Promise<void> {
   const client = _new_client(args);
-  const peers = await client.verify_and_purge_sessions();
-  _emit(args, list_jobs(null, peers), jobs_table);
+  _emit(args, list_jobs(null, client.list_sessions()), jobs_table);
 }
 
 function _stored_messages(args: CliArgs): Record<string, any> {
@@ -183,12 +196,12 @@ async function _cmd_standalone(args: CliArgs): Promise<void> {
     project_path: args.project_path,
   });
   try {
-    await run_standalone(client);
+    await run_standalone(client, args.agent, args.agent_version);
   } catch (e: any) {
-    // Python catches KeyboardInterrupt/SystemExit here too; SIGINT/SIGTERM are
-    // handled inside run_standalone, so anything reaching this point is fatal.
+    // Python catches KeyboardInterrupt here too; SIGINT/SIGTERM are handled
+    // inside run_standalone, so anything reaching this point is fatal.
     logger.error(`Fatal standalone server error: ${e}`);
-    process.exit(0);
+    process.exit(1);
   }
 }
 
@@ -214,6 +227,12 @@ export async function main(argv?: string[]): Promise<void> {
     }
     process.stdout.write(USAGE + "\n");
     return;
+  }
+  for (const [flag, commands] of Object.entries(FLAG_COMMANDS)) {
+    if (args[COMMON_FLAGS[flag]] !== undefined && !commands.includes(args.command!)) {
+      process.stderr.write(`error: unrecognized argument: ${flag}\n`);
+      process.exit(2);
+    }
   }
   await handler(args);
 }
