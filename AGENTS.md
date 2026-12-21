@@ -51,7 +51,7 @@ Only the major version follows the reference (the Python `claude-chatter` on PyP
 - The port never runs ahead: its major must not exceed the reference's latest major. `scripts/check_reference_major.py` checks this, and `release.yml` runs it before publishing and fails if the port is ahead. When the reference is ahead, it only prints a warning, since patching the older major stays allowed.
 - When the reference reaches a new major, port it, then release with a `Release-As: N.0.0` footer in the body of the parity commit (release-please forces that version). Do not rely on a `feat!:` to get there.
 - Both are at major 0 today, which is why the port releases as 0.x.y.
-- **Reference sync point:** the port matches reference 0.6.0 (the "claude-chatter 0.6.0" in each `src/*.ts` header, `package.json`, README and this file). Check every reference release against it with `gh api repos/non7top/claude-chatter/compare/v<synced>...v<latest>`: port the whole range, not only the issue at hand, then move that version everywhere it appears (`grep -rn "claude-chatter 0\.6\.0" src tests`).
+- **Reference sync point:** the port's own version is not this number (only the major is shared). The port's content matches reference 0.6.0 (the "claude-chatter 0.6.0" in each `src/*.ts` header, `package.json`, README and this file). Check every reference release against it with `gh api repos/non7top/claude-chatter/compare/v<synced>...v<latest>`: port the whole range, not only the issue at hand, then move that version everywhere it appears (`grep -rn "claude-chatter 0\.6\.0" src tests`).
 
 ## Releasing
 
