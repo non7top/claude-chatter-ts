@@ -8,7 +8,7 @@ Every module mirrors its Python counterpart one-to-one, with identical class nam
 formats, SQL statements and result dictionaries. Notable deviations are documented inline with
 `DEVIATION:` comments and summarized below.
 
-Versioning: the major version follows the Python reference, which releases first; minor and patch are this port's own.
+Versioning: major.minor follows the Python reference, which releases first (reference 0.6 means port 0.6.x); the patch is this port's own.
 
 One runtime dependency, [`so-peercred`](https://github.com/non7top/so-peercred), which reads the peer
 PID of a UNIX socket (`SO_PEERCRED`). Everything else is built in: UNIX domain sockets come from
