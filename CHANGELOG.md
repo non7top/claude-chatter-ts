@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/non7top/claude-chatter-ts/compare/v0.6.0...v0.6.1) (2026-12-21)
+
+
+### Features
+
+* **parity:** port reference 0.6.0 agent and clientVersion fields and its fixes ([2ec5066](https://github.com/non7top/claude-chatter-ts/commit/2ec5066b861c439e0023d4c85320295ef8e24b42))
+* **parity:** port reference 0.6.0 agent and clientVersion fields and its fixes ([cc74d44](https://github.com/non7top/claude-chatter-ts/commit/cc74d440870670513c0ffa98b8a163a19f527faf))
+
 ## [0.6.0](https://github.com/non7top/claude-chatter-ts/compare/v0.5.2...v0.6.0) (2026-12-18)
 
 
