@@ -1,7 +1,7 @@
 /**
  * Stateless wire protocol and read-only session discovery for Claude Code.
  *
- * Mirrors claude_chatter/wire.py (claude-chatter 0.5.0): session descriptor
+ * Mirrors claude_chatter/wire.py (claude-chatter 0.6.0): session descriptor
  * parsing from ~/.claude/sessions, process liveness verification via
  * /proc/<pid>/stat, and NDJSON frame serialization over UNIX domain sockets.
  *
@@ -21,6 +21,23 @@ import { logger } from "./logging";
 import type { PeerRecord } from "./exceptions";
 
 const IS_LINUX = process.platform.startsWith("linux");
+
+export const DEFAULT_AGENT = "claude-chatter";
+
+/** DEVIATION: importlib.metadata.version("claude-chatter") becomes the version in this package's own package.json. */
+export function library_version(): string {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "package.json"), "utf-8"));
+    return typeof pkg.version === "string" && pkg.version ? pkg.version : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/** `<tool version>/<library version>`; `na` stands in for a tool that gave no version. */
+export function client_version(agent_version?: string | null): string {
+  return `${agent_version || "na"}/${library_version()}`;
+}
 
 /**
  * DEVIATION: minimal stand-in for glob.glob(pattern). Supports a single
@@ -260,6 +277,26 @@ export class ClaudeWire {
     return out;
   }
 
+  /** The descriptor's `agent`, else `claude` for Claude Code's shape (version and peerProtocol), else `unknown`. */
+  static resolve_agent(meta: Record<string, any>): string {
+    const agent = meta.agent;
+    if (typeof agent === "string" && agent) return agent;
+    if ("version" in meta && "peerProtocol" in meta) return "claude";
+    return "unknown";
+  }
+
+  /** The descriptor fields that say what kind of session this is, for the peer dict. */
+  static descriptor_identity(meta: Record<string, any>): Record<string, any> {
+    return {
+      agent: ClaudeWire.resolve_agent(meta),
+      version: meta.version ?? null,
+      clientVersion: meta.clientVersion ?? null,
+      entrypoint: meta.entrypoint ?? null,
+      peerProtocol: meta.peerProtocol ?? null,
+      peerFeatures: meta.peerFeatures ?? null,
+    };
+  }
+
   /**
    * Read-only scan of session descriptors in ~/.claude/sessions.
    * Validates process liveness without unlinking or modifying any files.
@@ -299,6 +336,7 @@ export class ClaudeWire {
             token,
             cwd: pyget(meta, "cwd", ""),
             kind: pyget(meta, "kind", "interactive"),
+            ...ClaudeWire.descriptor_identity(meta),
             updatedAt: meta.updatedAt ?? null,
             status: pyget(meta, "status", "active"),
             jobId: meta.jobId ?? null,
@@ -366,7 +404,9 @@ export class ClaudeWire {
     kind = "bg",
     project_path?: string | null,
     cwd_digest?: string | null,
-    session_id?: string | null
+    session_id?: string | null,
+    agent?: string | null,
+    agent_version?: string | null
   ): [string, string, string, string] {
     fs.mkdirSync(sessions_dir, { recursive: true });
     const now = Math.floor(Date.now()); // int(time.time() * 1000)
@@ -377,7 +417,7 @@ export class ClaudeWire {
     const json_path = path.join(sessions_dir, `${pid}.json`);
     const socket_digest = crypto.createHash("sha256").update(socket_path, "utf-8").digest("hex");
     const key_path = path.join(sessions_dir, `${pid}.${socket_digest}.key`);
-    const named_path = path.join(sessions_dir, `bridge-${sanitized_name}.json`);
+    const named_path = path.join(sessions_dir, `bridge-${sanitized_name}-${pid}.json`);
 
     const proc_start = ClaudeWire.compute_proc_start(pid);
     const pid_domain = ClaudeWire.compute_pid_domain(pid);
@@ -390,11 +430,13 @@ export class ClaudeWire {
       cwdDigest: cwd_digest || "",
       startedAt: now,
       procStart: proc_start,
-      version: "2.1.282",
+      version: "2.1.353",
       peerProtocol: 1,
       peerFeatures: ["notify_idle", "reply_across_default_dirs", "artifact_yield"],
       kind,
       entrypoint: "cli",
+      agent: agent || DEFAULT_AGENT,
+      clientVersion: client_version(agent_version),
       pidDomain: pid_domain,
       messagingSocketPath: socket_path,
       name: session_name,

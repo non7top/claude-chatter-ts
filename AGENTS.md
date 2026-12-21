@@ -1,6 +1,6 @@
 # claude-chatter-ts
 
-TypeScript port of the Python `claude-chatter` 0.5.0 package (Claude Code peer messaging over UNIX sockets, SQLite mailbox, CLI), published to npm as `claude-chatter`. It is a reference implementation of the protocol: the Python package is the source of truth. The README is for users of the package; process for contributors and agents lives here.
+TypeScript port of the Python `claude-chatter` 0.6.0 package (Claude Code peer messaging over UNIX sockets, SQLite mailbox, CLI), published to npm as `claude-chatter`. It is a reference implementation of the protocol: the Python package is the source of truth. The README is for users of the package; process for contributors and agents lives here.
 
 ## Rules for the code
 
@@ -46,11 +46,12 @@ make package    # npm pack into pack/, then check-package.sh
 
 ## Versioning
 
-Only the major version follows the reference (the Python `claude-chatter` on PyPI), and the reference ships first. Minor and patch are this port's own: a port-only fix or feature bumps them as usual.
+Major.minor follows the reference (the Python `claude-chatter` on PyPI), and the reference ships first: reference 0.6.x means port 0.6.y, reference 1.2.x means port 1.2.y. Only the patch is this port's own, and a port-only fix or feature bumps just that.
 
-- The port never runs ahead: its major must not exceed the reference's latest major. `scripts/check_reference_major.py` checks this, and `release.yml` runs it before publishing and fails if the port is ahead. When the reference is ahead, it only prints a warning, since patching the older major stays allowed.
-- When the reference reaches a new major, port it, then release with a `Release-As: N.0.0` footer in the body of the parity commit (release-please forces that version). Do not rely on a `feat!:` to get there.
-- Both are at major 0 today, which is why the port releases as 0.5.x.
+- The port never runs ahead: its major.minor must not exceed the reference's latest. `scripts/check_reference_version.py` checks this, and `release.yml` runs it before publishing and fails if the port is ahead. When the reference is ahead, it only prints a warning, since patching the older release line stays allowed.
+- When the reference reaches a new major.minor, port the whole range, then release with a `Release-As: X.Y.0` footer in the body of the parity commit (release-please forces that version). Do not rely on a `feat!:` to get there.
+- `bump-patch-for-minor-pre-major` keeps a `feat` at major 0 from bumping the minor. From 1.0 on, a port-only feature would bump the minor and run ahead of the reference, so give it a `fix:` type or a `Release-As` footer.
+- **Reference sync point:** the port's content matches reference 0.6.0 (the "claude-chatter 0.6.0" in each `src/*.ts` header, `package.json`, README and this file). Check every reference release against it with `gh api repos/non7top/claude-chatter/compare/v<synced>...v<latest>`: port the whole range, not only the issue at hand, then move that version everywhere it appears (`grep -rn "claude-chatter 0\.6\.0" src tests`).
 
 ## Releasing
 

@@ -1,7 +1,7 @@
 /**
  * Read-only view of Claude Code background/daemon jobs (~/.claude/jobs/<id>/).
  *
- * Mirrors claude_chatter/jobs.py (claude-chatter 0.5.0). This is the data
+ * Mirrors claude_chatter/jobs.py (claude-chatter 0.6.0). This is the data
  * behind the fleet list: done and blocked jobs have no live process, so they
  * are invisible to the session scan in protocol.ts.
  */

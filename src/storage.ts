@@ -2,7 +2,7 @@
  * SQLite message persistence for claude-chatter: preserves inbound and outbound
  * messages across bridge restarts, tracking read/unread status.
  *
- * Mirrors claude_chatter/storage.py (claude-chatter 0.5.0). The SQL schema and
+ * Mirrors claude_chatter/storage.py (claude-chatter 0.6.0). The SQL schema and
  * every statement are kept byte-identical to the Python source so a database
  * written by either implementation is interchangeable.
  *

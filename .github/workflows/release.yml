@@ -140,13 +140,13 @@ jobs:
           TAG: ${{ needs.check-release-tag.outputs.tag }}
         run: ls "pack/claude-chatter-${TAG#v}.tgz"
 
-      # The reference releases a major first; the port follows it, never leads.
-      - name: Check the major does not run ahead of the reference
+      # The reference releases a major.minor first; the port follows it, never leads.
+      - name: Check the major.minor does not run ahead of the reference
         run: |
           status=0
-          python3 scripts/check_reference_major.py || status=$?
+          python3 scripts/check_reference_version.py || status=$?
           if [ "$status" -eq 10 ]; then
-            echo "::warning::The reference claude-chatter is at a newer major than this port."
+            echo "::warning::The reference claude-chatter is at a newer major.minor than this port."
           elif [ "$status" -ne 0 ]; then
             exit "$status"
           fi

@@ -1,6 +1,6 @@
 # claude-chatter (TypeScript)
 
-A TypeScript port of the [`claude-chatter`](https://pypi.org/project/claude-chatter/) 0.5.0 Python
+A TypeScript port of the [`claude-chatter`](https://pypi.org/project/claude-chatter/) 0.6.0 Python
 package, kept as a **reference implementation** of the Claude Code peer-to-peer messaging protocol.
 
 Every module mirrors its Python counterpart one-to-one, with identical class names, method names
@@ -8,7 +8,7 @@ Every module mirrors its Python counterpart one-to-one, with identical class nam
 formats, SQL statements and result dictionaries. Notable deviations are documented inline with
 `DEVIATION:` comments and summarized below.
 
-Versioning: the major version follows the Python reference, which releases first; minor and patch are this port's own.
+Versioning: major.minor follows the Python reference, which releases first (reference 0.6 means port 0.6.x); the patch is this port's own.
 
 One runtime dependency, [`so-peercred`](https://github.com/non7top/so-peercred), which reads the peer
 PID of a UNIX socket (`SO_PEERCRED`). Everything else is built in: UNIX domain sockets come from
@@ -31,7 +31,7 @@ gh attestation verify claude-chatter-X.Y.Z.tgz --repo non7top/claude-chatter-ts
 ## The protocol, briefly
 
 - **Discovery** - live sessions publish JSON descriptors in `~/.claude/sessions/<pid>.json` plus a
-  named copy `bridge-<name>.json`, and an auth key file `<pid>.<sha256(socket-path)>.key` holding
+  named copy `bridge-<name>-<pid>.json`, and an auth key file `<pid>.<sha256(socket-path)>.key` holding
   `{"peerToken": ...}`. Descriptors carry `pid`, `procStart` (PID-reuse guard), `pidDomain`,
   `messagingSocketPath`, `name`, `kind`, `status`, job linkage, etc.
 - **Transport** - NDJSON lines over UNIX domain sockets. A send opens the target's socket, optionally
@@ -92,14 +92,20 @@ Both `claude-chatter` and `chatter` entry points are installed. Flags `--socket`
 and `--project-path` go before or after the command; table output, or JSON with `--json`.
 
 ```
-chatter list                     # active Claude Code sessions
+chatter list [--agent A]         # active sessions, with an AGENT column; only agent A with --agent
 chatter jobs                     # background jobs from ~/.claude/jobs
 chatter inbox                    # unread inbound messages
 chatter history                  # full persisted message history
 chatter send <target> "<text>"   # deliver a message to a live session
 chatter purge                    # scan and purge dead session files
 chatter standalone [--name N]    # run the daemon listener (alias: daemon)
+chatter daemon --agent my-tool --agent-version 1.4.2   # name the agent and tool version it registers
 ```
+
+The daemon writes `agent` (`--agent`, else `CHATTER_AGENT`, else `claude-chatter`) and `clientVersion`
+(`<tool version>/<library version>`; the tool version comes from `--agent-version` or
+`CHATTER_AGENT_VERSION`, `na` when neither is set) into its descriptor. Peers report `agent` as the
+descriptor's value, else `claude` for a descriptor with `version` and `peerProtocol`, else `unknown`.
 
 ## Tests
 
@@ -140,10 +146,16 @@ All are marked inline with `DEVIATION:` comments; the wire protocol itself is un
    5 MiB × 3) behavior with the same line format.
 9. **Small stdlib gaps filled:** a minimal `glob()` (single-directory `*` patterns), an RFC 4122
    `uuid5()` for the storage v1→v2 migration, and `secrets.compare_digest` via `crypto.timingSafeEqual`.
+10. **Library version from `package.json`.** The `<library version>` half of `clientVersion` is this
+    package's own version, where Python reads `importlib.metadata.version("claude-chatter")`. `unknown`
+    when `package.json` cannot be read.
+11. **`--agent` and `--agent-version` scope.** argparse limits them to `list` and `standalone`/`daemon`
+    (`--agent-version` to the daemon only); the hand-rolled parser accepts them anywhere and `main()`
+    rejects them on other commands with exit code 2.
 
 ## Provenance
 
-Ported from [non7top/claude-chatter](https://github.com/non7top/claude-chatter) 0.5.0 (MIT). The
+Ported from [non7top/claude-chatter](https://github.com/non7top/claude-chatter) 0.6.0 (MIT). The
 Python sdist was used as the source of truth; this repository documents the protocol through a
 faithful TypeScript rendering of it.
 

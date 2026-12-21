@@ -1,7 +1,7 @@
 {
   "name": "claude-chatter",
   "version": "0.6.0",
-  "description": "Claude Code peer messaging protocol and client library (TypeScript reference implementation, ported from claude-chatter 0.5.0)",
+  "description": "Claude Code peer messaging protocol and client library (TypeScript reference implementation, ported from claude-chatter 0.6.0)",
   "license": "MIT",
   "type": "commonjs",
   "main": "dist/src/index.js",
