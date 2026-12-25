@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/non7top/claude-chatter-ts/compare/v0.6.1...v0.6.2) (2026-12-25)
+
+
+### Dependencies
+
+* bump typescript ([cd4fa5e](https://github.com/non7top/claude-chatter-ts/commit/cd4fa5e198efde73e558051c8a3e517b6b959c0c))
+
 ## [0.6.1](https://github.com/non7top/claude-chatter-ts/compare/v0.6.0...v0.6.1) (2026-12-21)
 
 
